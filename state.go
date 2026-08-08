@@ -97,8 +97,16 @@ func (st *stateOpen) onEntry(cb *CircuitBreaker) {
 	}
 }
 
-func (st *stateOpen) onTimer(cb *CircuitBreaker)    { cb.setStateWithLock(&stateHalfOpen{}) }
-func (st *stateOpen) onExit(cb *CircuitBreaker)     { st.timer.Stop() }
+func (st *stateOpen) onTimer(cb *CircuitBreaker) { cb.setStateWithLock(&stateHalfOpen{}) }
+func (st *stateOpen) onExit(cb *CircuitBreaker) {
+	// onEntry only sets the timer when the backoff returns a real duration. If
+	// it returned backoff.Stop the timer was never created, so guard against a
+	// nil dereference when the state is left again (for example via Reset or
+	// SetState).
+	if st.timer != nil {
+		st.timer.Stop()
+	}
+}
 func (st *stateOpen) ready(cb *CircuitBreaker) bool { return false }
 func (st *stateOpen) onSuccess(cb *CircuitBreaker)  {}
 func (st *stateOpen) onFail(cb *CircuitBreaker)     {}

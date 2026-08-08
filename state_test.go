@@ -342,3 +342,22 @@ func TestRace(t *testing.T) {
 	})
 	wg.Wait()
 }
+
+// stopBackOff is a backoff that always tells the caller to stop, so the open
+// state never schedules its half-open timer.
+type stopBackOff struct{}
+
+func (stopBackOff) NextBackOff() time.Duration { return backoff.Stop }
+func (stopBackOff) Reset()                     {}
+
+// When the configured backoff returns backoff.Stop, stateOpen.onEntry does not
+// create a timer. Leaving the open state again (here via Reset) used to call
+// Stop on that nil timer and panic. onExit must tolerate the missing timer.
+func TestOpenStateWithStopBackOffDoesNotPanicOnExit(t *testing.T) {
+	cb := circuitbreaker.New(circuitbreaker.WithOpenTimeoutBackOff(stopBackOff{}))
+	cb.SetState(circuitbreaker.StateOpen)
+
+	assert.NotPanics(t, func() {
+		cb.Reset()
+	})
+}
